@@ -296,9 +296,10 @@ def convert_to_readable_local(dt):
 
 # Categories that don't use a project_id (AT = Advanced Training, EV = Event):
 # exempt from the "must be a known project" registry check. Per chapter policy
-# they are ADMIN-ONLY to create/edit (coordinators cannot), so they are not
-# assignment-gated the way project categories are.
+# they are ADMIN-ONLY to create/edit, except the one AT activity type below,
+# which any coordinator may use. Neither is assignment-gated.
 EXEMPT_CATEGORIES = ('AT', 'EV')
+COORDINATOR_AT_ACTIVITY = 'Project Specific Training'
 
 
 def combo_key(project_id, category):
@@ -344,7 +345,8 @@ def diff_snapshots(before, after):
 def _edit_allowed(is_admin, is_coordinator, category, project_id, assigned_combos):
     '''Pure permission rule (no DB), so it's unit-testable:
     - admins may edit anything;
-    - AT/EV are admin-only (chapter policy) — coordinators cannot edit them;
+    - AT/EV are admin-only (chapter policy), except AT "Project Specific
+      Training", which any coordinator may edit;
     - otherwise the user must be assigned to the opportunity's exact
       (project, category) combination.
     Ownership alone grants nothing, and a revoked coordinator with leftover
@@ -353,8 +355,10 @@ def _edit_allowed(is_admin, is_coordinator, category, project_id, assigned_combo
         return True
     if not is_coordinator:
         return False
+    if category == 'AT' and project_id == COORDINATOR_AT_ACTIVITY:
+        return True
     if category in EXEMPT_CATEGORIES:
-        return False  # AT/EV are admin-only
+        return False
     return combo_key(project_id, category) in (assigned_combos or [])
 
 
@@ -436,7 +440,7 @@ def create():
     with get_db() as cursor:
         try:
             # A coordinator may only create for a (project, category) they're
-            # assigned to; AT/EV are open to any coordinator; admins, anything.
+            # assigned to (or AT Project Specific Training); admins, anything.
             if not edit_allowed(category, project_id):
                 return { 'error': 'User does not have permission for this project/category' }, 400
             # New opportunities must target a known project (#26). AT handling
@@ -526,8 +530,8 @@ def update(id):
             if row is None:
                 return { 'error': 'Opportunity not found' }, 404
             # Edit rights come from the opportunity's CURRENT project (admin or a
-            # matching assignment), not from ownership (#26). Exempt categories
-            # (AT/EV) are editable by any coordinator (handled in edit_allowed).
+            # matching assignment), not from ownership (#26). AT/EV rules are
+            # handled in edit_allowed.
             if not edit_allowed(row[1], row[0]):  # row = (project_id, category)
                 return { 'error': 'User does not have permission' }, 400
             # ...and they must also be allowed to use the NEW target combo, so an

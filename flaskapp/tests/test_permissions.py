@@ -3,7 +3,8 @@
 Edit rights are permission-based, not ownership-based, and keyed on the exact
 (project, category) combination:
 - admins may edit anything;
-- AT/EV are admin-only (coordinators cannot edit them);
+- AT/EV are admin-only, except AT "Project Specific Training", which any
+  coordinator may edit;
 - every other opportunity requires the user to be assigned to its specific
   (project_id, category) combo. Being the owner/creator grants nothing.
 """
@@ -33,6 +34,16 @@ def test_at_ev_are_admin_only():
     # even though they're not assignment-gated.
     assert _edit_allowed(False, True, 'AT', None, []) is False
     assert _edit_allowed(False, True, 'EV', None, []) is False
+
+
+def test_project_specific_training_open_to_coordinators():
+    assert _edit_allowed(False, True, 'AT', 'Project Specific Training', []) is True
+    # other AT activity types stay admin-only
+    assert _edit_allowed(False, True, 'AT', 'Lecture Series', []) is False
+
+
+def test_project_specific_training_denied_to_non_coordinator():
+    assert _edit_allowed(False, False, 'AT', 'Project Specific Training', []) is False
 
 
 def test_at_ev_editable_by_admin():

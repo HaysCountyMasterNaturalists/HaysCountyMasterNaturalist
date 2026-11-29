@@ -4,8 +4,10 @@
 import { AT_CATEGORIES } from './utils.js'
 
 export const EXEMPT_CATEGORIES = ['AT', 'EV']
+export const COORDINATOR_AT_ACTIVITY = 'Project Specific Training'
 
-// admins edit anything; AT/EV are admin-only (coordinators cannot); every other
+// admins edit anything; AT/EV are admin-only except AT Project Specific
+// Training, which any coordinator may edit; every other
 // opportunity requires a matching (project, category) assignment. Ownership
 // grants nothing. Accepts either `assigned_combos` or `assignedCombos`.
 export function canEditOpportunity(user, opp) {
@@ -13,23 +15,24 @@ export function canEditOpportunity(user, opp) {
   if (user.admin) return true
   const isCoordinator = !!(user.project_coordinator || user.coordinator)
   if (!isCoordinator) return false
-  if (EXEMPT_CATEGORIES.includes(opp.category)) return false  // AT/EV are admin-only
+  if (opp.category === 'AT' && opp.project_id === COORDINATOR_AT_ACTIVITY) return true
+  if (EXEMPT_CATEGORIES.includes(opp.category)) return false
   const combos = user.assigned_combos || user.assignedCombos || []
   return combos.includes(`${opp.project_id}::${opp.category}`)
 }
 
 // The "Project / Activity" dropdown options, in the order the backend expects.
 // Admins see everything: AT activity types first, then EV, then every project
-// (project, category) combo. AT/EV are admin-only, so a non-admin coordinator
-// sees only the project combos they're assigned to — the form never offers an
-// option the backend would reject.
+// (project, category) combo. A non-admin coordinator sees AT Project Specific
+// Training plus the project combos they're assigned to — the form never offers
+// an option the backend would reject.
 export function buildComboItems(projects, user) {
   const items = []
   const isAdmin = !!(user && user.admin)
-  if (isAdmin) {
-    AT_CATEGORIES.forEach(at => items.push({ value: `AT|${at}`, label: `AT — ${at}` }))
-    items.push({ value: 'EV|', label: 'EV — Event' })
-  }
+  AT_CATEGORIES.forEach(at => {
+    if (isAdmin || at === COORDINATOR_AT_ACTIVITY) items.push({ value: `AT|${at}`, label: `AT — ${at}` })
+  })
+  if (isAdmin) items.push({ value: 'EV|', label: 'EV — Event' })
   const assigned = new Set((user && user.assigned_combos) || [])
   ;(projects || []).forEach(p => {
     (p.categories || []).forEach(cat => {

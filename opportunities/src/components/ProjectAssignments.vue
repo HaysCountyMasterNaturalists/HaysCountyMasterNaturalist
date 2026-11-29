@@ -4,6 +4,7 @@ import { ref, computed } from 'vue'
 import { VueFinalModal } from 'vue-final-modal'
 
 import { AT_CATEGORIES, DOMAIN } from '../utils.js'
+import { COORDINATOR_AT_ACTIVITY } from '../permissions.js'
 
 const assignments = ref([])   // {id, project_id, category, coordinator_id, email}
 const users = ref([])
@@ -34,12 +35,14 @@ const availableCoordinators = computed(() => {
 
 // One row per entry, in the same order as the opportunity dropdown: AT
 // activity types first, then EV, then each project's (project, category)
-// combos. AT and EV are exempt — open to any coordinator, no assignment row.
+// combos. AT and EV are exempt from assignments: admin-only, except AT
+// Project Specific Training, which any coordinator may use.
 const combos = computed(() => {
   const rows = AT_CATEGORIES.map(at => ({
     key: `AT::${at}`,
     label: `AT — ${at}`,
     exempt: true,
+    anyCoordinator: at === COORDINATOR_AT_ACTIVITY,
   }))
   rows.push({ key: 'EV::', label: 'EV — Event', exempt: true })
   projects.value.forEach(p =>
@@ -186,7 +189,7 @@ fetchAll()
         <td class="col-name">{{ combo.label }}</td>
         <td>
           <template v-if="combo.exempt">
-            <span class="muted">admins only</span>
+            <span class="muted">{{ combo.anyCoordinator ? 'any coordinator' : 'admins only' }}</span>
           </template>
           <template v-else>
             <span v-for="a in coordsFor(combo)" :key="a.id" class="chip">{{ a.email }}</span>
