@@ -8,6 +8,7 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  FIREWALL: hcmn-cal-fw
 
 jobs:
   deploy:
@@ -52,12 +53,52 @@ jobs:
             echo "SERVICE=cal-test" >> $GITHUB_ENV
           fi
 
+      # Port 22 on the Hetzner firewall (hcmn-cal-fw) is restricted to known IPs
+      # (see calendar_infra). Temporarily allow this runner's public IP; the
+      # "Close SSH for runner" step at the end removes the rule. Mirrors
+      # calendar_infra/.github/actions/runner-ssh-access, which can't be used
+      # directly because that repo is private.
+      - name: Install hcloud CLI
+        uses: hetznercloud/setup-hcloud@v1
+
+      - name: Open SSH for runner
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$HCLOUD_TOKEN" ]]; then
+            echo "::error::HCLOUD_TOKEN secret is not set for this environment" >&2
+            exit 1
+          fi
+          RUNNER_IP=$(curl -fsS --retry 3 https://api.ipify.org)
+          echo "RUNNER_SSH_IP=$RUNNER_IP" >> "$GITHUB_ENV"
+          echo "Allowing SSH from $RUNNER_IP/32 on $FIREWALL"
+          hcloud firewall add-rule "$FIREWALL" \
+            --direction in --protocol tcp --port 22 \
+            --source-ips "$RUNNER_IP/32" \
+            --description "gha-run-${GITHUB_RUN_ID}"
+
+          for i in $(seq 1 12); do
+            if nc -z -w 5 "$SERVER_HOST" 22; then
+              echo "Port 22 reachable"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Port 22 on server not reachable after opening firewall" >&2
+          exit 1
+
       - name: Write SSH key
         run: |
           mkdir -p ~/.ssh
           echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
+          ssh-keyscan -T 15 -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
+          if ! grep -q . ~/.ssh/known_hosts; then
+            echo "::error::ssh-keyscan returned no host keys for SERVER_HOST" >&2
+            exit 1
+          fi
 
       - name: Sync code
         run: |
@@ -89,3 +130,18 @@ jobs:
              sleep 4 && \
              systemctl is-active --quiet ${{ env.SERVICE }} && \
              systemctl status ${{ env.SERVICE }} --no-pager"
+
+      - name: Close SSH for runner
+        if: always()
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+        run: |
+          if [[ -z "${RUNNER_SSH_IP:-}" ]]; then
+            echo "No runner IP recorded; nothing to remove"
+            exit 0
+          fi
+          echo "Removing SSH rule for $RUNNER_SSH_IP/32 on $FIREWALL"
+          hcloud firewall delete-rule "$FIREWALL" \
+            --direction in --protocol tcp --port 22 \
+            --source-ips "$RUNNER_SSH_IP/32" \
+            --description "gha-run-${GITHUB_RUN_ID}"
