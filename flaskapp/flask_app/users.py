@@ -268,10 +268,15 @@ def find_archived_sheet(wb):
     return next((s for s in wb.worksheets if 'archiv' in s.title.lower()), None)
 
 
+def _project_id(cell):
+    '''A project row's id (col A as a string), or None if the cell isn't a number.'''
+    return str(int(cell)) if isinstance(cell, (int, float)) else None
+
+
 def project_ids(ws):
     '''Project ids on ``ws``: rows whose first cell is a number, as strings.'''
-    return {str(int(row[0])) for row in ws.iter_rows(values_only=True)
-            if isinstance(row[0], (int, float))}
+    return {pid for pid in (_project_id(row[0]) for row in ws.iter_rows(values_only=True))
+            if pid is not None}
 
 
 def import_workbook(cursor, ws, archived_ws=None):
@@ -301,9 +306,9 @@ def import_workbook(cursor, ws, archived_ws=None):
     unmatched = set()
     skipped_categories = set()
     for row in ws.iter_rows(values_only=True):
-        if not isinstance(row[0], (int, float)):
+        project_id = _project_id(row[0])
+        if project_id is None:
             continue
-        project_id = str(int(row[0]))
         name = re.sub(r'\s+', ' ', str(row[1] or '')).strip()[:255]
         active_names[project_id] = name
         categories = clean_categories(str(row[4] or ''), skipped_categories) if len(row) > 4 else []
