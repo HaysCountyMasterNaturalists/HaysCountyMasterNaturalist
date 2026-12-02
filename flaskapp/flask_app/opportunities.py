@@ -383,6 +383,25 @@ def combo_exists(cursor, project_id, category):
     return cursor.fetchone() is not None
 
 
+def project_archived(cursor, project_id):
+    '''Whether the project is archived. An unknown project is not.'''
+    cursor.execute(
+        "SELECT archived_at IS NOT NULL FROM projects WHERE project_id = %(pid)s",
+        {'pid': project_id}
+    )
+    row = cursor.fetchone()
+    return bool(row and row[0])
+
+
+def _archive_blocks(category, target, current, target_archived):
+    '''Whether saving onto ``target`` (project_id, category) is refused because
+    its project is archived. ``current`` is the activity's existing combo, or
+    None on create; staying on the current combo is always allowed.'''
+    if category in EXEMPT_CATEGORIES:
+        return False
+    return target_archived and target != current
+
+
 def record_history(cursor, opp_id, action, before=None):
     '''Write a full-snapshot audit row capturing the opportunity's current
     state, who acted, and what action. For deletes, call before deleting. For
@@ -413,7 +432,8 @@ def projects():
         cursor.execute(
             """SELECT project_id, name, categories,
                       (last_imported IS NULL
-                       OR last_imported < (SELECT MAX(last_imported) FROM projects)) AS stale
+                       OR last_imported < (SELECT MAX(last_imported) FROM projects)) AS stale,
+                      archived_at
                 FROM projects ORDER BY project_id"""
         )
         return {'projects': [
@@ -422,6 +442,8 @@ def projects():
                 'name': r[1],
                 'categories': [c for c in (r[2] or '').split(',') if c],
                 'stale': bool(r[3]),
+                'archived': r[4] is not None,
+                'archived_at': r[4].isoformat() if r[4] else None,
             }
             for r in cursor.fetchall()
         ]}
@@ -447,6 +469,10 @@ def create():
             # is still under review, so AT is exempt from this check for now.
             if category not in EXEMPT_CATEGORIES and not combo_exists(cursor, project_id, category):
                 return { 'error': 'Please select an existing project' }, 400
+            if category not in EXEMPT_CATEGORIES and _archive_blocks(
+                    category, (project_id, category), None,
+                    project_archived(cursor, project_id)):
+                return { 'error': 'This project is archived' }, 400
             cursor.execute(
                 """INSERT INTO opportunities (owner, updated_by, title, body,
                             anywhere, anytime, location, city, event_start,
@@ -540,6 +566,10 @@ def update(id):
                 return { 'error': 'User does not have permission for the selected project/category' }, 400
             if category not in EXEMPT_CATEGORIES and not combo_exists(cursor, project_id, category):
                 return { 'error': 'Please select an existing project' }, 400
+            if category not in EXEMPT_CATEGORIES and _archive_blocks(
+                    category, (project_id, category), (row[0], row[1]),
+                    project_archived(cursor, project_id)):
+                return { 'error': 'This project is archived' }, 400
             # Snapshot the pre-edit state so record_history can store an accurate
             # field-level diff (don't infer it from neighbouring history rows).
             before = opportunity_object(id)
