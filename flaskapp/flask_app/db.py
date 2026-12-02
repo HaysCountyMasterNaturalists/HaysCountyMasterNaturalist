@@ -76,7 +76,8 @@ def init_db():
                       project_id VARCHAR (50) PRIMARY KEY,
                       name VARCHAR (255),
                       categories VARCHAR (100),
-                      last_imported DATETIME
+                      last_imported DATETIME,
+                      archived_at DATETIME
                 );"""
             )
             cursor.execute(

@@ -35,6 +35,27 @@ def clean_categories(raw, skipped=None):
             skipped.add(code)
     return out
 
+
+def plan_archive(active_ids, archived_ids, existing_ids, currently_archived):
+    '''Decide archive changes from one import. ``active_ids`` and
+    ``archived_ids`` are the two spreadsheet tabs; ``existing_ids`` is the
+    project registry. Returns sets under:
+
+    - ``archive``: newly archived (in the archived tab, not active, not already archived)
+    - ``stamp``: every archived-tab id in the registry and not active, so the
+      import can refresh its timestamp
+    - ``unarchive``: active ids that are currently archived
+    - ``conflicts``: ids listed on both tabs (active wins; they are not archived)
+    '''
+    stamp = (archived_ids & existing_ids) - active_ids
+    return {
+        'archive': stamp - currently_archived,
+        'stamp': stamp,
+        'unarchive': active_ids & currently_archived,
+        'conflicts': active_ids & archived_ids,
+    }
+
+
 @bp.route('/api/users')
 @admin_required
 def list():
