@@ -443,7 +443,7 @@ def projects():
                 'categories': [c for c in (r[2] or '').split(',') if c],
                 'stale': bool(r[3]),
                 'archived': r[4] is not None,
-                'archived_at': r[4].isoformat() if r[4] else None,
+                'archived_at': convert_to_readable_local(r[4]),
             }
             for r in cursor.fetchall()
         ]}
