@@ -81,6 +81,18 @@ describe('buildComboItems', () => {
     expect(values.filter(v => v.startsWith('AT|'))).toEqual(['AT|Project Specific Training'])
   })
 
+  it('hides archived projects', () => {
+    const archived = [{ project_id: '420', name: 'RR', categories: ['FR'], archived: true }]
+    const values = buildComboItems(archived, { admin: 1 }).map(i => i.value)
+    expect(values).not.toContain('FR|420')
+  })
+
+  it('keeps the current value even when archived', () => {
+    const archived = [{ project_id: '420', name: 'RR', categories: ['FR'], archived: true }]
+    const items = buildComboItems(archived, { admin: 1 }, 'FR|420')
+    expect(items.filter(i => i.value === 'FR|420')).toHaveLength(1)
+  })
+
   it('orders AT first, then EV, then project combos', () => {
     const items = buildComboItems(projects, { admin: 1 })
     const firstProjectIdx = items.findIndex(i => /^(RM|NPA|PO)\|/.test(i.value))

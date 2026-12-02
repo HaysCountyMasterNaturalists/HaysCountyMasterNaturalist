@@ -25,8 +25,10 @@ export function canEditOpportunity(user, opp) {
 // Admins see everything: AT activity types first, then EV, then every project
 // (project, category) combo. A non-admin coordinator sees AT Project Specific
 // Training plus the project combos they're assigned to — the form never offers
-// an option the backend would reject.
-export function buildComboItems(projects, user) {
+// an option the backend would reject. Archived projects are left out (AT/EV are
+// never archived), except the combo equal to `keepValue` — the activity's own
+// current value when editing — so an existing activity still shows its project.
+export function buildComboItems(projects, user, keepValue = null) {
   const items = []
   const isAdmin = !!(user && user.admin)
   AT_CATEGORIES.forEach(at => {
@@ -36,6 +38,7 @@ export function buildComboItems(projects, user) {
   const assigned = new Set((user && user.assigned_combos) || [])
   ;(projects || []).forEach(p => {
     (p.categories || []).forEach(cat => {
+      if (p.archived && `${cat}|${p.project_id}` !== keepValue) return
       if (isAdmin || assigned.has(`${p.project_id}::${cat}`)) {
         items.push({ value: `${cat}|${p.project_id}`, label: `${p.project_id} ${p.name} — ${cat}` })
       }

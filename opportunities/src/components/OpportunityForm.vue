@@ -23,6 +23,7 @@ const notDeleted = ref(true)
 const currentType = ref('once')
 const currentDays = ref([])
 const comboItems = ref([])
+const projectsList = ref([])
 
 // The combined "Project / Activity" dropdown encodes both fields as
 // "<category>|<project_or_activity>". Parsing it sets the hidden category,
@@ -142,6 +143,7 @@ async function fetchOpportunity(id) {
   // stored project_id IS the activity type, so mirror it into at_category.
   data.project_category = comboValueFor(data.category, data.project_id);
   if (data.category === 'AT') data.at_category = data.project_id;
+  comboItems.value = buildComboItems(projectsList.value, user.value, data.project_category);
 
   // Show the day selector when the event repeats on more than one weekday.
   if (currentDays.value.length > 1) data.multiple_days = true;
@@ -169,7 +171,8 @@ onMounted(async () => {
   const res = await axios.get(DOMAIN.concat(`/auth/user`));
   user.value = res.data;
   const projRes = await axios.get(DOMAIN.concat(`/api/projects`));
-  comboItems.value = buildComboItems(projRes.data.projects, user.value);
+  projectsList.value = projRes.data.projects;
+  comboItems.value = buildComboItems(projectsList.value, user.value);
   if (props.id) {
     fetchOpportunity(props.id);
     endpoint.value = `${DOMAIN}/api/update/${props.id}`;
