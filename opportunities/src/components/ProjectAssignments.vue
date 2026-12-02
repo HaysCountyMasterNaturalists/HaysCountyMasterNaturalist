@@ -8,7 +8,7 @@ import { COORDINATOR_AT_ACTIVITY } from '../permissions.js'
 
 const assignments = ref([])   // {id, project_id, category, coordinator_id, email}
 const users = ref([])
-const projects = ref([])      // {project_id, name, categories:[], stale}
+const projects = ref([])      // {project_id, name, categories:[], stale, archived}
 const err = ref(null)
 
 const importSummary = ref(null)
@@ -35,8 +35,9 @@ const availableCoordinators = computed(() => {
 
 // One row per entry, in the same order as the opportunity dropdown: AT
 // activity types first, then EV, then each project's (project, category)
-// combos. AT and EV are exempt from assignments: admin-only, except AT
-// Project Specific Training, which any coordinator may use.
+// combos (flagged stale and/or archived). AT and EV are exempt from
+// assignments: admin-only, except AT Project Specific Training, which any
+// coordinator may use.
 const combos = computed(() => {
   const rows = AT_CATEGORIES.map(at => ({
     key: `AT::${at}`,
@@ -53,11 +54,23 @@ const combos = computed(() => {
         project_id: p.project_id,
         category: cat,
         stale: p.stale,
+        archived: p.archived,
         exempt: false,
       })
     )
   )
   return rows
+})
+
+// Import result lists shown with a count and an expandable project list.
+const resultLists = computed(() => {
+  const s = importSummary.value
+  if (!s) return []
+  return [
+    ['archived', s.archived],
+    ['unarchived', s.unarchived],
+    ['on both tabs (kept active)', s.conflicts],
+  ].filter(([, list]) => list && list.length)
 })
 
 // Rows matching the search box (case-insensitive substring of the label).
@@ -168,6 +181,10 @@ fetchAll()
       <span v-if="importSummary.not_in_upload && importSummary.not_in_upload.length">
         · {{ importSummary.not_in_upload.length }} project(s) not in this upload (flagged below)
       </span>
+      <span v-for="[label, list] in resultLists" :key="label">
+        · {{ label }}: {{ list.length }}
+        <details><summary>show</summary>{{ list.map(p => `${p.project_id} ${p.name}`).join(', ') }}</details>
+      </span>
     </div>
   </div>
 
@@ -185,7 +202,7 @@ fetchAll()
       <th></th>
     </tr></thead>
     <tbody>
-      <tr v-for="combo in filteredCombos" :key="combo.key" :class="{ 'stale-row': combo.stale }">
+      <tr v-for="combo in filteredCombos" :key="combo.key" :class="{ 'stale-row': combo.stale && !combo.archived }">
         <td class="col-name">{{ combo.label }}</td>
         <td>
           <template v-if="combo.exempt">
@@ -198,6 +215,7 @@ fetchAll()
         </td>
         <td>
           <span v-if="combo.exempt" class="badge-ok">always available</span>
+          <span v-else-if="combo.archived" class="badge-archived">Archived</span>
           <span v-else-if="combo.stale" class="badge-stale">⚠ not in latest upload</span>
           <span v-else class="badge-ok">✓ in latest upload</span>
         </td>
@@ -258,6 +276,7 @@ fetchAll()
   .stale-row { background: #fef2f2; }
   .badge-stale { color: #b91c1c; font-weight: 600; font-size: .85em; }
   .badge-ok { color: #6b7280; font-size: .85em; }
+  .badge-archived { color: #6b7280; font-weight: 600; font-size: .85em; border: 1px solid #9ca3af; border-radius: 4px; padding: 0 6px; background: #f3f4f6; }
   .chip { display: inline-block; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 1px 8px; margin: 2px; font-size: .85em; }
   .muted { color: #9ca3af; }
 
