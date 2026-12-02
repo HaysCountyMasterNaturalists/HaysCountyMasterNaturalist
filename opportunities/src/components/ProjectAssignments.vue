@@ -161,7 +161,9 @@ fetchAll()
   <h1>Project Assignments</h1>
   <p>
     A coordinator can edit any opportunity for a <b>project + category</b> they're assigned to.
-    Admins edit everything; <b>AT</b> and <b>EV</b> are admin-only.
+    Any coordinator can also use <b>AT — Project Specific Training</b>.
+    Admins edit everything; other <b>AT</b> activities and <b>EV</b> are admin-only.
+    <b>Archived</b> projects keep their existing opportunities editable, but no new ones can be added.
   </p>
 
   <div class="import">
