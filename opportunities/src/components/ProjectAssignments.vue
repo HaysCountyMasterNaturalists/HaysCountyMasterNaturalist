@@ -276,7 +276,7 @@ fetchAll()
   .stale-row { background: #fef2f2; }
   .badge-stale { color: #b91c1c; font-weight: 600; font-size: .85em; }
   .badge-ok { color: #6b7280; font-size: .85em; }
-  .badge-archived { color: #6b7280; font-weight: 600; font-size: .85em; border: 1px solid #9ca3af; border-radius: 4px; padding: 0 6px; background: #f3f4f6; }
+  .badge-archived { color: #4b5563; font-weight: 600; font-size: .85em; border: 1px solid #9ca3af; border-radius: 4px; padding: 0 6px; background: #f3f4f6; }
   .chip { display: inline-block; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 1px 8px; margin: 2px; font-size: .85em; }
   .muted { color: #9ca3af; }
 
