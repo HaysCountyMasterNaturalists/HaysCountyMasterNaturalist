@@ -119,6 +119,7 @@ def run():
             # (older/NULL => "not in latest upload"). ensure_column covers a
             # projects table created before this column existed.
             ensure_column(cursor, 'projects', 'last_imported', 'last_imported DATETIME')
+            ensure_column(cursor, 'projects', 'archived_at', 'archived_at DATETIME NULL AFTER last_imported')
 
             # 2026-06 (#26): coordinators are assigned to a (project, category)
             # combination -- edit rights come from a matching row here (plus
