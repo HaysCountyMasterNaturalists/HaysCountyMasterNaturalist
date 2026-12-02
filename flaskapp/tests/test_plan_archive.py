@@ -1,6 +1,8 @@
 """Tests for users.plan_archive, the pure set-algebra archive decision used by
 the spreadsheet import."""
-from flask_app.users import plan_archive
+import openpyxl
+
+from flask_app.users import find_archived_sheet, plan_archive, project_ids
 
 
 def test_archives_existing_project():
@@ -26,3 +28,29 @@ def test_back_on_active_unarchives():
 def test_both_tabs_active_wins_and_conflicts():
     r = plan_archive({'420'}, {'420'}, {'420'}, set())
     assert r['archive'] == set() and r['stamp'] == set() and r['conflicts'] == {'420'}
+
+
+class _Sheet:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def iter_rows(self, values_only=True):
+        return iter(self.rows)
+
+
+def test_archived_ids_normalized_like_active():
+    ws = _Sheet([(420.0, 'River Rangers'), ('#', 'hdr'), (None,)])
+    assert project_ids(ws) == {'420'}
+
+
+def test_already_archived_not_reported_again():
+    assert plan_archive(set(), {'420'}, {'420'}, {'420'})['archive'] == set()
+
+
+def test_no_archived_sheet_is_noop():
+    wb = openpyxl.Workbook()
+    wb.active.title = 'ACTIVE Projects'
+    wb.create_sheet('Open Sheet')
+    assert find_archived_sheet(wb) is None
+    arch = wb.create_sheet('Archived Projects')
+    assert find_archived_sheet(wb) is arch

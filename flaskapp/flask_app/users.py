@@ -255,18 +255,32 @@ def import_projects():
 
     try:
         with get_db() as cursor:
-            summary = import_workbook(cursor, ws)
+            summary = import_workbook(cursor, ws, find_archived_sheet(wb))
     except Exception as e:
         return { 'error': str(e) }, 400
 
     return { 'success': True, **summary }
 
 
-def import_workbook(cursor, ws):
+def find_archived_sheet(wb):
+    '''The workbook's "Archived Projects" sheet (first title containing
+    "archiv"), or None.'''
+    return next((s for s in wb.worksheets if 'archiv' in s.title.lower()), None)
+
+
+def project_ids(ws):
+    '''Project ids on ``ws``: rows whose first cell is a number, as strings.'''
+    return {str(int(row[0])) for row in ws.iter_rows(values_only=True)
+            if isinstance(row[0], (int, float))}
+
+
+def import_workbook(cursor, ws, archived_ws=None):
     '''Upsert projects and create coordinator assignments from worksheet ``ws``.
 
     Project rows are those whose first cell is a number (col A=#, B=Name,
-    E=Categories, F=Project Coordinator). Returns a summary dict.'''
+    E=Categories, F=Project Coordinator). Projects already in the registry that
+    are listed on ``archived_ws`` are stamped archived; projects on ``ws`` are
+    unarchived. Returns a summary dict.'''
     cursor.execute("SELECT LOWER(email), id FROM master_naturalist")
     users = {email: uid for email, uid in cursor.fetchall()}
 
@@ -275,7 +289,14 @@ def import_workbook(cursor, ws):
     cursor.execute("SELECT UTC_TIMESTAMP()")
     batch_ts = cursor.fetchone()[0]
 
+    # Read before the upsert loop, which clears archived_at.
+    cursor.execute("SELECT project_id, archived_at IS NOT NULL FROM projects")
+    existing_rows = cursor.fetchall()
+    existing_ids = {r[0] for r in existing_rows}
+    currently_archived = {r[0] for r in existing_rows if r[1]}
+
     projects_upserted = 0
+    active_names = {}
     assignments_created = 0
     unmatched = set()
     skipped_categories = set()
@@ -284,13 +305,14 @@ def import_workbook(cursor, ws):
             continue
         project_id = str(int(row[0]))
         name = re.sub(r'\s+', ' ', str(row[1] or '')).strip()[:255]
+        active_names[project_id] = name
         categories = clean_categories(str(row[4] or ''), skipped_categories) if len(row) > 4 else []
         cursor.execute(
             """INSERT INTO projects (project_id, name, categories, last_imported)
                 VALUES (%(pid)s, %(name)s, %(cat)s, %(ts)s)
                 ON DUPLICATE KEY UPDATE
                     name = VALUES(name), categories = VALUES(categories),
-                    last_imported = VALUES(last_imported)""",
+                    last_imported = VALUES(last_imported), archived_at = NULL""",
             {'pid': project_id, 'name': name, 'cat': ','.join(categories), 'ts': batch_ts}
         )
         projects_upserted += 1
@@ -311,6 +333,28 @@ def import_workbook(cursor, ws):
                     {'pid': project_id, 'cat': category, 'uid': uid}
                 )
 
+    plan = plan_archive(set(active_names),
+                        project_ids(archived_ws) if archived_ws is not None else set(),
+                        existing_ids, currently_archived)
+    if plan['stamp']:
+        params = {f'p{i}': pid for i, pid in enumerate(sorted(plan['stamp']))}
+        in_list = ', '.join(f'%({k})s' for k in params)
+        cursor.execute(
+            f"""UPDATE projects
+                SET archived_at = COALESCE(archived_at, %(ts)s), last_imported = %(ts)s
+                WHERE project_id IN ({in_list})""",
+            {**params, 'ts': batch_ts}
+        )
+
+    registry_names = {}
+    for pid in plan['archive']:
+        cursor.execute("SELECT name FROM projects WHERE project_id = %(pid)s", {'pid': pid})
+        registry_names[pid] = cursor.fetchone()[0]
+
+    def listed(ids):
+        return [{'project_id': pid, 'name': active_names.get(pid, registry_names.get(pid))}
+                for pid in sorted(ids)]
+
     # Projects in the registry that this upload did NOT include (stale).
     cursor.execute(
         """SELECT project_id, name FROM projects
@@ -326,4 +370,7 @@ def import_workbook(cursor, ws):
         'unmatched_emails': sorted(unmatched),
         'skipped_categories': sorted(skipped_categories),
         'not_in_upload': not_in_upload,
+        'archived': listed(plan['archive']),
+        'unarchived': listed(plan['unarchive']),
+        'conflicts': listed(plan['conflicts']),
     }
