@@ -5,7 +5,7 @@ import { ref, watch, computed, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { CATEGORY_CODES, CITIES, DOMAIN } from '../utils.js'
-import { buildComboItems } from '../permissions.js'
+import { buildComboItems, isArchivedCombo } from '../permissions.js'
 
 const props = defineProps({
   id: String
@@ -103,9 +103,17 @@ watch([() => form$.value?.el$('ui_date')?.value, () => currentType.value], ([new
   if (currentDays.value.length === 0) toggleDay(dayIndex)
 });
 
+// A copy is a new activity, which the backend refuses on an archived project,
+// so an archived current selection is dropped and the user must pick again.
 function duplicate() {
   endpoint.value = `${DOMAIN}/api/create`;
   copy.value = true;
+  const combo = form$.value?.el$('project_category')?.value;
+  if (isArchivedCombo(projectsList.value, combo)) {
+    comboItems.value = buildComboItems(projectsList.value, user.value);
+    form$.value.el$('project_category').update(null);
+    onComboChange('');
+  }
 }
 
 async function deleteOpp() {
@@ -119,11 +127,12 @@ async function deleteOpp() {
 
 // Named function (not an inline template arrow) so `router` is in lexical scope.
 function handleResponse(res) {
+  err.value = null;
   if (res.data?.success) {
     success.value = true;
     setTimeout(() => router.push('/'), 2000);
   } else {
-    err.value = 'Error';
+    err.value = res?.data?.error || 'Error';
   }
 }
 
@@ -243,6 +252,7 @@ onMounted(async () => {
         </FormElements>
 
         <FormStepsControls />
+        <div class="error" role="alert" v-if="err">{{ err }}</div>
 
         <div class="help">
           <a href="https://docs.google.com/document/d/1zqQsXDq8cU7HPE-stWppD7BPM8NVLXM18IK7-XABtmE/edit?usp=sharing" target="_blank">Help</a>
@@ -273,6 +283,8 @@ onMounted(async () => {
 
 <style>
   .opportunity-form { width: 600px; max-width: 100%; margin: auto; padding-top: 10px; }
+  .form-outer-wrapper .error { color: #b91c1c; margin: 8px 0; }
+  @media (prefers-color-scheme: dark) { .form-outer-wrapper .error { color: #fca5a5; } }
   .admin-actions-row { display: flex; justify-content: flex-end; margin-bottom: 20px; }
   .admin-btn-flex { display: flex; gap: 12px; }
 

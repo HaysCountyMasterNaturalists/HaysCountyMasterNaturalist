@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canEditOpportunity, buildComboItems, userType, sortUsers } from './permissions.js'
+import { canEditOpportunity, buildComboItems, isArchivedCombo, userType, sortUsers } from './permissions.js'
 
 describe('canEditOpportunity', () => {
   const admin = { admin: 1 }
@@ -140,5 +140,22 @@ describe('sortUsers', () => {
     const copy = [...users]
     sortUsers(users, 'email', 'desc')
     expect(users).toEqual(copy)
+  })
+})
+
+describe('isArchivedCombo', () => {
+  const projects = [
+    { project_id: '410', archived: true },
+    { project_id: '420', archived: false },
+  ]
+  it('is true for a combo on an archived project', () => {
+    expect(isArchivedCombo(projects, 'RM|410')).toBe(true)
+  })
+  it('is false for an active project, AT/EV, empty, or unknown', () => {
+    expect(isArchivedCombo(projects, 'RM|420')).toBe(false)
+    expect(isArchivedCombo(projects, 'AT|Project Specific Training')).toBe(false)
+    expect(isArchivedCombo(projects, 'EV|')).toBe(false)
+    expect(isArchivedCombo(projects, '')).toBe(false)
+    expect(isArchivedCombo(projects, 'RM|999')).toBe(false)
   })
 })

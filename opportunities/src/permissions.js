@@ -24,10 +24,11 @@ export function canEditOpportunity(user, opp) {
 // The "Project / Activity" dropdown options, in the order the backend expects.
 // Admins see everything: AT activity types first, then EV, then every project
 // (project, category) combo. A non-admin coordinator sees AT Project Specific
-// Training plus the project combos they're assigned to — the form never offers
-// an option the backend would reject. Archived projects are left out (AT/EV are
-// never archived), except the combo equal to `keepValue` — the activity's own
-// current value when editing — so an existing activity still shows its project.
+// Training plus the project combos they're assigned to. Archived projects are left out (AT/EV
+// are never archived), except the combo equal to `keepValue` — the activity's
+// own current value when editing — so the existing value stays valid and the
+// backend allows saving in place. Offering that kept combo is the one case
+// where the form lists an option the backend refuses for a new activity.
 export function buildComboItems(projects, user, keepValue = null) {
   const items = []
   const isAdmin = !!(user && user.admin)
@@ -45,6 +46,14 @@ export function buildComboItems(projects, user, keepValue = null) {
     })
   })
   return items
+}
+
+// True when a "<category>|<project_id>" combo value names an archived project.
+export function isArchivedCombo(projects, value) {
+  const idx = (value || '').indexOf('|')
+  if (idx < 0) return false
+  const pid = value.slice(idx + 1)
+  return (projects || []).some(p => p.project_id === pid && p.archived)
 }
 
 export function userType(user) {
